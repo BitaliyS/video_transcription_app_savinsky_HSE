@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Транскрибация видео и аудио с AI</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        
+        .content {
+            padding: 40px;
+        }
+        
+        .upload-area {
+            border: 3px dashed #4facfe;
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 30px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .upload-area:hover {
+            border-color: #00f2fe;
+            background-color: #f8fcff;
+        }
+        
+        .upload-area.dragover {
+            border-color: #00f2fe;
+            background-color: #e8f4fd;
+        }
+        
+        .upload-icon {
+            font-size: 3rem;
+            color: #4facfe;
+            margin-bottom: 20px;
+        }
+        
+        .upload-text {
+            font-size: 1.2rem;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        
+        .upload-hint {
+            color: #999;
+            font-size: 0.9rem;
+        }
+        
+        #videoFile {
+            display: none;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 10px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(79, 172, 254, 0.3);
+        }
+        
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .progress-container {
+            margin: 20px 0;
+            display: none;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #f0f0f0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .result-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8fcff;
+            border-radius: 15px;
+            border-left: 5px solid #4facfe;
+            display: none;
+        }
+        
+        .result-title {
+            font-size: 1.3rem;
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .result-icon {
+            margin-right: 10px;
+            color: #4facfe;
+        }
+        
+        .result-text {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            line-height: 1.6;
+            color: #333;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .error {
+            background: #ffeaea;
+            border-left-color: #ff6b6b;
+            color: #d63031;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #4facfe;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎥🎵 AI Транскрибация</h1>
+            <p>Загрузите видео или аудио файл и получите транскрипт с разделением по ролям</p>
+        </div>
+        
+        <div class="content">
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📹🎵</div>
+                <div class="upload-text">Нажмите или перетащите видео или аудио файл сюда</div>
+                <div class="upload-hint">Видео: MP4, AVI, MOV, WMV, MKV, WebM<br>Аудио: MP3, WAV, M4A, AAC, FLAC, OGG<br>Максимальный размер: 600MB<br>Лимит транскрипции: до 750,000 слов</div>
+                <input type="file" id="videoFile" accept="video/*,audio/*">
+            </div>
+            
+            <div style="text-align: center;">
+                <button class="btn" id="transcribeBtn" disabled>
+                    🎯 Транскрибировать файл
+                </button>
+            </div>
+            
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <div style="text-align: center; margin-top: 10px; color: #666;" id="progressText">
+                    Обработка...
+                </div>
+            </div>
+            
+            <div class="result-container" id="resultContainer">
+                <div class="result-title">
+                    <span class="result-icon">📝</span>
+                    Результат транскрибации
+                </div>
+                <div class="result-text" id="resultText"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const videoFile = document.getElementById('videoFile');
+        const transcribeBtn = document.getElementById('transcribeBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const resultContainer = document.getElementById('resultContainer');
+        const resultText = document.getElementById('resultText');
+
+        // Обработка загрузки файла
+        uploadArea.addEventListener('click', () => videoFile.click());
+        
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                videoFile.files = files;
+                handleFileSelect();
+            }
+        });
+        
+        videoFile.addEventListener('change', handleFileSelect);
+        
+        function handleFileSelect() {
+            const file = videoFile.files[0];
+            if (file) {
+                const isAudio = file.type.startsWith('audio/');
+                const icon = isAudio ? '🎵' : '📹';
+                const type = isAudio ? 'Аудио' : 'Видео';
+                
+                uploadArea.innerHTML = `
+                    <div class="upload-icon">${icon} ✅</div>
+                    <div class="upload-text">${type} файл выбран: ${file.name}</div>
+                    <div class="upload-hint">Размер: ${(file.size / 1024 / 1024).toFixed(2)} MB</div>
+                `;
+                transcribeBtn.disabled = false;
+            }
+        }
+        
+        // Обработка транскрибации
+        transcribeBtn.addEventListener('click', async () => {
+            const file = videoFile.files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('video', file);
+            
+            // Показываем прогресс
+            progressContainer.style.display = 'block';
+            resultContainer.style.display = 'none';
+            transcribeBtn.disabled = true;
+            
+            // Имитируем прогресс
+            let progress = 0;
+            const progressInterval = setInterval(() => {
+                progress += Math.random() * 15;
+                if (progress > 90) progress = 90;
+                progressFill.style.width = progress + '%';
+                progressText.textContent = `Обработка... ${Math.round(progress)}%`;
+            }, 500);
+            
+            try {
+                const response = await fetch('/transcribe', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                clearInterval(progressInterval);
+                progressFill.style.width = '100%';
+                progressText.textContent = 'Завершено!';
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showResult(result.transcription, false);
+                } else {
+                    showResult(result.error || 'Произошла ошибка при транскрибации', true);
+                }
+            } catch (error) {
+                clearInterval(progressInterval);
+                showResult('Ошибка сети: ' + error.message, true);
+            }
+            
+            transcribeBtn.disabled = false;
+        });
+        
+        function showResult(text, isError) {
+            setTimeout(() => {
+                progressContainer.style.display = 'none';
+                resultContainer.style.display = 'block';
+                
+                if (isError) {
+                    resultContainer.className = 'result-container error';
+                    resultContainer.querySelector('.result-title').innerHTML = 
+                        '<span class="result-icon">❌</span> Ошибка';
+                    resultText.textContent = text;
+                } else {
+                    resultContainer.className = 'result-container';
+                    
+                    // Подсчитываем статистику
+                    const charCount = text.length;
+                    const wordCount = text.split(/\s+/).filter(word => word.length > 0).length;
+                    const lineCount = text.split('\n').length;
+                    
+                    resultContainer.querySelector('.result-title').innerHTML = 
+                        `<span class="result-icon">📝</span> Результат транскрибации 
+                         <span style="font-size: 0.8em; color: #666; font-weight: normal;">
+                         (${wordCount} слов, ${charCount} символов, ${lineCount} строк)
+                         </span>`;
+                    
+                    resultText.textContent = text;
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
