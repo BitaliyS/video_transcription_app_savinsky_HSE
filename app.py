@@ -21,7 +21,7 @@ def load_env_file():
 load_env_file()
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=['*'], methods=['GET', 'POST'], allow_headers=['Content-Type'])
 
 # Настройка Gemini AI
 genai.configure(api_key=os.getenv('GEMINI_API_KEY', 'YOUR_GEMINI_API_KEY_HERE'))
@@ -194,13 +194,22 @@ def index():
 def transcribe_video():
     """Обработка загрузки и транскрибации видео"""
     try:
+        print("🎯 Начало обработки запроса транскрибации")
+        print(f"🎯 Content-Type: {request.content_type}")
+        print(f"🎯 Content-Length: {request.content_length}")
+        print(f"🎯 Files in request: {list(request.files.keys())}")
+        
         # Проверяем наличие файла
         if 'video' not in request.files:
+            print("❌ Файл 'video' не найден в запросе")
             return jsonify({'success': False, 'error': 'Файл не найден'})
         
         file = request.files['video']
         if file.filename == '':
+            print("❌ Имя файла пустое")
             return jsonify({'success': False, 'error': 'Файл не выбран'})
+        
+        print(f"🎯 Загружен файл: {file.filename}, размер: {file.content_length} байт")
         
         if not allowed_file(file.filename):
             return jsonify({'success': False, 'error': 'Неподдерживаемый формат файла'})
@@ -233,6 +242,10 @@ def transcribe_video():
             raise e
             
     except Exception as e:
+        print(f"❌ Ошибка в транскрибации: {str(e)}")
+        print(f"❌ Тип ошибки: {type(e).__name__}")
+        import traceback
+        print(f"❌ Полный traceback: {traceback.format_exc()}")
         return jsonify({
             'success': False,
             'error': str(e)
@@ -243,10 +256,49 @@ def health_check():
     """Проверка состояния сервиса"""
     return jsonify({'status': 'healthy', 'message': 'Сервис работает'})
 
+# Обработчик ошибок для возврата JSON вместо HTML
+@app.errorhandler(413)
+def handle_file_too_large(e):
+    print(f"❌ Файл слишком большой: {str(e)}")
+    return jsonify({
+        'success': False,
+        'error': 'Файл слишком большой. Максимальный размер: 600MB'
+    }), 413
+
+@app.errorhandler(400)
+def handle_bad_request(e):
+    print(f"❌ Неверный запрос: {str(e)}")
+    return jsonify({
+        'success': False,
+        'error': 'Неверный запрос. Проверьте формат файла.'
+    }), 400
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    print(f"❌ Необработанная ошибка: {str(e)}")
+    import traceback
+    print(f"❌ Traceback: {traceback.format_exc()}")
+    
+    # Специальная обработка для ClientDisconnected
+    if 'ClientDisconnected' in str(type(e)):
+        return jsonify({
+            'success': False,
+            'error': 'Соединение прервано во время загрузки. Попробуйте файл меньшего размера (< 100MB) или используйте локальный доступ.'
+        }), 400
+    
+    return jsonify({
+        'success': False,
+        'error': f'Внутренняя ошибка сервера: {str(e)}'
+    }), 500
+
 if __name__ == '__main__':
     # Проверяем наличие API ключа
     if os.getenv('GEMINI_API_KEY') == 'YOUR_GEMINI_API_KEY_HERE':
         print("⚠️  ВНИМАНИЕ: Необходимо установить GEMINI_API_KEY в переменных окружения!")
         print("   Получите API ключ на: https://aistudio.google.com/app/apikey")
     
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # Получаем порт из переменной окружения (для деплоя)
+    port = int(os.environ.get('PORT', 5000))
+    debug = os.environ.get('FLASK_ENV') != 'production'
+    
+    app.run(host='0.0.0.0', port=port, debug=debug)
